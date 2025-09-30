@@ -1,0 +1,11 @@
+flask>=2.3.0
+sounddevice>=0.4.6
+soundfile>=0.12.1
+resampy>=0.4.2
+openai-whisper>=20231117
+torch>=2.0.0
+torchaudio>=2.0.0
+silero-vad>=4.0.0
+langchain-core>=0.1.0
+langchain-openai>=0.0.5
+numpy>=1.24.0

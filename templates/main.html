@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <title>录音转文字系统</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #f8e5cb, #f4c28e);
+      margin: 0;
+      padding: 40px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      min-height: 100vh;
+    }
+
+    .card {
+      background: #fff;
+      padding: 30px;
+      border-radius: 16px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.1);
+      max-width: 600px;
+      width: 100%;
+      animation: fadeIn 0.6s ease-in-out;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    h2 { text-align: center; margin-bottom: 25px; color: #2e3a47; }
+    label { font-weight: bold; display: block; margin-top: 15px; color: #2e3a47; }
+    input { width: 100%; padding: 10px 12px; margin-top: 6px; border: 1px solid #d8a272; border-radius: 8px; font-size: 14px; outline: none; transition: 0.2s; }
+    input:focus { border-color: #f4c28e; box-shadow: 0 0 4px #f4c28e; }
+    input:read-only {background-color: #eee;       /* 背景变灰 */border-color: #ccc;           /* 边框变淡 */color: #888;                  /* 文字变灰 */cursor: not-allowed;          /* 鼠标显示禁止符号 */transition: all 0.2s;}
+    .btn-group { margin-top: 20px; text-align: center; }
+    button { padding: 10px 20px; margin: 8px; border: none; border-radius: 8px; font-size: 14px; background: #d8a272; color: #fff; cursor: pointer; transition: all 0.2s; }
+    button:hover { background: #f4c28e; transform: translateY(-2px); }
+    button:disabled { background: #ccc; cursor: not-allowed; }
+    .preview-box, .summary-box { margin-top: 25px; padding: 15px; background: #f8e5cb; border: 1px solid #d8a272; border-radius: 10px; min-height: 80px; white-space: pre-wrap; color: #2e3a47; transition: 0.3s ease; }
+    .summary-box { display: block; } /* 默认隐藏可以用 display:none */
+    .section-title { font-weight: bold; margin-bottom: 8px; color: #2e3a47; }
+  </style>
+</head>
+<body>
+<div class="card">
+  <h2>录音转文字</h2>
+  <form id="recordForm">
+    <label for="name">录音名称：</label>
+    <input type="text" id="name" name="name" required>
+
+      <label for="course">课程：</label>
+    <input type="text" id="course" name="course" required>
+
+    <label for="path">存储路径：</label>
+    <input type="text" id="path" name="path" placeholder="如：/uploads/audio/">
+
+    <div class="btn-group">
+      <button type="button" id="startBtn">🎙 开始录音</button>
+      <button type="button" id="pauseBtn" disabled>⏸ 暂停</button>
+      <button type="button" id="stopBtn" disabled>⏹ 停止录音</button>
+      <button type="button" id="summaryBtn" disabled>📄 生成总结</button>
+    </div>
+  </form>
+
+  <div class="preview-box" id="previewBox">
+    <div class="section-title">实时转写：</div>
+    <div id="transcript">等待录音开始...</div>
+  </div>
+
+  <div class="summary-box" id="summaryBox">
+    <div class="section-title">总结结果：</div>
+    <div id="summary">尚未生成总结</div>
+  </div>
+</div>
+
+<script>
+
+const name=document.getElementById("name");
+const path=document.getElementById("path");
+const course=document.getElementById("course")
+const transcriptDiv = document.getElementById("transcript");
+const summaryDiv = document.getElementById("summary");
+const startBtn = document.getElementById("startBtn");
+const pauseBtn = document.getElementById("pauseBtn");
+const stopBtn = document.getElementById("stopBtn");
+const summaryBtn = document.getElementById("summaryBtn");
+
+let isPaused = false;
+
+// 开始录音
+startBtn.addEventListener("click", () => {
+  transcriptDiv.innerText = "";
+  summaryDiv.innerText = "尚未生成总结";
+  isPaused = false;
+  name.setAttribute('readOnly','true');
+  path.setAttribute('readOnly','true');
+
+  startBtn.disabled = true;
+  pauseBtn.disabled = false;
+  stopBtn.disabled = false;
+  summaryBtn.disabled = true;
+
+  fetch("/main/start",{
+      method:"POST",
+      headers:{
+          "Content-Type":"application/json"
+      },
+      body:JSON.stringify({
+          course:course.value,
+          fileName:name.value,
+          path:path.value
+      })
+  }).then(res => res.json())
+.then(data => console.log("返回结果:", data))
+.catch(err => console.error(err));
+
+  const evtSource=new EventSource("/main/stream");
+  evtSource.onmessage=function (e){
+      transcriptDiv.innerText+=e.data+"\n";
+  }
+
+});
+
+// 暂停/继续
+pauseBtn.addEventListener("click", () => {
+  if (!isPaused) {
+    isPaused = true;
+    pauseBtn.innerText = "▶ 继续";
+  } else {
+    isPaused = false;
+    pauseBtn.innerText = "⏸ 暂停";
+  }
+});
+
+// 停止录音
+stopBtn.addEventListener("click", () => {
+  stopBtn.disabled = true;
+  pauseBtn.disabled = true;
+  summaryBtn.disabled = false;
+  startBtn.disabled = false;
+
+  fetch("/main/end",{
+      method:"POST"
+  }).then(res => res.json())
+.then(data => console.log("返回结果:", data))
+.catch(err => console.error(err));
+
+});
+
+// 生成总结
+summaryBtn.addEventListener("click", async () => {
+
+    name.setAttribute('readOnly','false');
+    path.setAttribute('readOnly','false');
+
+    summaryDiv.innerText = "总结生成中，请稍候...";
+    evtSource=new EventSource("/main/summary")
+
+    evtSource.onmessage=function (event){
+        summaryDiv.innerText+=event.data;
+    };
+
+    evtSource.onerror=function (){
+        console.error("总结出现错误")
+        evtSource.close();
+
+    }
+});
+</script>
+</body>
+</html>
